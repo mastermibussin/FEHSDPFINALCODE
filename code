@@ -1,0 +1,944 @@
+#include "FEHLCD.h"
+#include "FEHUtility.h"
+#include "FEHRandom.h"
+#include "FEHImages.h"
+#include "FEHKeyboard.h"
+#include "FEHSound.h"
+#include <cmath>
+
+/* Group Info
+Name: idk bruh
+Date: 11/28/2025
+Assignment: SDP
+Seat: 16
+Instructor: El Hamahmy
+Time: 10:20
+*/
+//Statistics class and methods written by Maanas Irukulapati
+//Statistics class tracks wins and losses
+class Statistics{
+    private:
+        //Private member variables
+        int totalGamesPlayed;
+        int violentWins;
+        int peacefulWins;
+        int murked;
+        float win_Rate;
+    public:
+        //Constructor
+        Statistics() {
+            totalGamesPlayed = 0;
+            violentWins = 0;
+            peacefulWins = 0;
+            murked = 0;
+            win_Rate = 0.0;
+        }
+        //Getter methods
+        int getTotalGamesPlayed();
+        int getViolentWins();
+        int getPeacefulWins();
+        int getMurked();
+        float getWinRate();
+        //Methods to process game results
+        void processViolentWin();
+        void processPeacefulWin();
+        void processMurked();
+};
+//Function definitions for Statistics class
+int Statistics::getTotalGamesPlayed(){
+    return totalGamesPlayed;
+}
+int Statistics::getViolentWins(){
+    return violentWins;
+}
+int Statistics::getPeacefulWins(){
+    return peacefulWins;
+}
+int Statistics::getMurked(){
+    return murked;
+}
+float Statistics::getWinRate(){
+    return win_Rate;
+}
+void Statistics::processViolentWin(){
+    violentWins++;
+    totalGamesPlayed++;
+    win_Rate = (static_cast<float>(violentWins + peacefulWins)) / totalGamesPlayed * 100;   
+}
+void Statistics::processPeacefulWin(){
+    peacefulWins++;
+    totalGamesPlayed++;
+    win_Rate = (static_cast<float>(violentWins + peacefulWins)) / totalGamesPlayed * 100;
+}
+void Statistics::processMurked(){
+    murked++;
+    totalGamesPlayed++;
+    win_Rate = (static_cast<float>(violentWins + peacefulWins)) / totalGamesPlayed * 100;
+}
+
+//Idea by Ben Frazier, used c++.com reference for syntax
+//global variables, suits, ranks, easier to compare than strings
+enum Rank { ACE, KING, QUEEN, JACK, JOKER };
+enum Suit { SPADES, HEARTS, CLUBS, DIAMONDS, RED_JOKER, BLACK_JOKER };
+
+//Structs created by Ben Frazier
+//Card struct and Hand struct to represent cards and player hands
+struct Card {
+    Rank rank;
+    Suit suit;
+};
+
+struct Hand {
+    Card cards[5];
+    int size = 0;
+};
+
+//Drawn, initailized, and collected by Ben Frazier
+//images
+FEHImage AceSpades, AceHearts, AceClubs, AceDiamonds;
+FEHImage KingSpades, KingHearts, KingClubs, KingDiamonds;
+FEHImage QueenSpades, QueenHearts, QueenClubs, QueenDiamonds;
+FEHImage JackSpades, JackHearts, JackClubs, JackDiamonds;
+FEHImage JokerRed, JokerBlack, RedBack, BlueBack;
+FEHImage liarspeech, fist, tableImage;
+FEHImage onecard, twocards, threecards;
+FEHImage aceBanner, kingBanner, queenBanner, jackBanner;
+FEHImage gun1, gun2, gun_blank, gun_pow;
+FEHImage pressedButton, unpressedButton, jigsaw;
+//Sound effects
+FEHSound backgroundMusic("Sweden.wav"), buttonclick("Button Click.wav"), cardclick("Card Click.wav");
+FEHSound died("died.wav"),dream_2("dream_speedrun_music.wav"),gamestart("game-start.wav"),gunclick("Gun Click.wav");
+FEHSound gunshot("Gun Shot.wav"), jumping("jumping.wav"),liartable("liar-table.wav"),revolverspin("revolver-spin.wav");
+FEHSound uhoh("Uh Oh.wav"), yay("yay.wav"),dream("videoplayback.wav");
+
+
+
+//function prototypes
+//Functions split between Ben Frazier and Maanas Irukulapati
+void LoadCardImages();
+void InitializeDeck(Card deck[]);
+void ShuffleDeck(Card deck[]);
+void DealCards(Card deck[], Hand players[]);
+void DrawPlayerHand(const Hand &h);
+void DrawAIHand(const Hand &h);
+void RedrawTable(Hand hands[], Rank currentRank);
+void Touch(float &x, float &y);
+int GetPlayerCardSelections(const Hand &hand, int amount_wanted, int selected[]);
+bool CallLiar(Card playedCards[], int numPlayed, Rank currentRank);
+bool MeetFate(Hand &hand);
+void DrawStartScreen();
+void AnimateAIPlay(FEHImage &RedBack, FEHImage &BlueBack, int startX, int startY, int endX, int endY, Hand hands[], Rank currentrank);
+void ShowLastPlayAnimation(Card playedCards[], int lastPlayCount);
+int ConductRound(Hand hands[]);
+void DrawRankBanner(Rank r);
+void DisplayGameResult(int result);
+void processGameResult(int result, Statistics &stats);
+void ShowLiarResult(bool wasPlayerWrong, bool targetIsPlayer,Card lastPlay[], int lastPlayCount);
+
+//Main function
+int main() {
+    //Play background music
+    backgroundMusic.play();
+    //Placeholder variables for coordinates
+    float x, y;
+    //Open all images
+    LoadCardImages();
+    //Declare and initialize game statistics
+    Statistics gameStats;
+    //Main method loop to ensure replayability - Written by Maanas Irukulapati
+    while (true) {
+        //Draw start screen image
+        DrawStartScreen();
+        LCD.Update(); 
+
+        if (LCD.Touch(&x, &y)) {
+            // Start Button 
+            if (x >= 129 && x <= 187 && y >= 116 && y <= 128) {
+                //Stop background music and play start game sound effect
+                backgroundMusic.pause();
+                gamestart.play();
+                //Declare and initialize the deck and hands, deal cards
+                Card deck[18];
+                Hand hands[2];
+                InitializeDeck(deck);
+                ShuffleDeck(deck);
+                DealCards(deck, hands);
+                //Play music, then simulate the game round, result will help record type of win/loss
+                Sleep(1.0);
+                dream.play();
+                int result = ConductRound(hands);
+                
+                // Display result screen
+                DisplayGameResult(result);
+                //Update stats
+                processGameResult(result, gameStats);
+                // Wait for touch to return to menu
+                //Method needs parameters, use trash variables
+                float trash_x, trash_y;
+                //Return to main menu on touch
+                Touch(trash_x, trash_y);
+            }
+            /* Stats Button */
+            else if (x >= 110 && x <= 208 && y >= 138 && y <= 153) {
+                //Play buttonclick audio
+                buttonclick.play();
+                //Draw template for stats screen and populate with statistics
+                FEHImage stats("StatScreenfr.png");
+                stats.Draw(0, 0);
+                LCD.SetFontScale(0.5);
+                LCD.SetFontColor(WHITE);
+                LCD.WriteAt("Total Games Played: ", 90, 120);
+                LCD.WriteAt(gameStats.getTotalGamesPlayed(), 215, 120);
+                LCD.WriteAt("Total Peaceful Wins: ", 90, 130);
+                LCD.WriteAt(gameStats.getPeacefulWins(), 215, 130);
+                LCD.WriteAt("Total Violent Wins: ", 90, 140);
+                LCD.WriteAt(gameStats.getViolentWins(), 215, 140);
+                LCD.WriteAt("Total Losses: ", 90, 150);
+                LCD.WriteAt(gameStats.getMurked(), 215, 150);
+                LCD.WriteAt("Win Rate: ", 90, 160);
+                LCD.WriteAt(gameStats.getWinRate(), 160, 160);
+                LCD.Update();
+                //Return to main menu on touch
+                Touch(x, y);
+                buttonclick.play();
+            }
+            /* Instructions */
+            else if (x >= 110 && x <= 208 && y >= 160 && y <= 173) {
+                buttonclick.play();
+                //Draw instructions screen and populate with text
+                FEHImage instructions("Instructionsfr.png");
+                instructions.Draw(0, 0);
+                LCD.SetFontScale(0.5);
+                LCD.SetFontColor(WHITE);
+                LCD.WriteAt("-U and ur buddy,5 cards", 90, 120);
+                LCD.WriteAt("-Joker is wild card", 90, 130);
+                LCD.WriteAt("-Each round varied suit", 90, 140);
+                LCD.WriteAt("-Players MUST claim", 90, 150);
+                LCD.WriteAt("before playing the card", 90, 160);
+                LCD.WriteAt("-Anybody can call liar", 90, 170);
+                LCD.WriteAt("Then,someone meets FATE", 90, 180);
+                LCD.WriteAt("-End round if gun pow", 90, 190);
+                LCD.Update();
+                Touch(x, y);
+                buttonclick.play();
+                LCD.Clear();
+            }
+            /* Credits */
+            else if (x >= 110 && x <= 208 && y >= 180 && y <= 194) {
+                //Draw credits and play fun audio uwu
+                cardclick.play();
+                Sleep(0.5);
+                backgroundMusic.pause();
+                jumping.setVolume(0.6);
+                jumping.play();
+                FEHImage credits("Credits.png");
+                credits.Draw(0, 0);
+                LCD.Update();
+                Touch(x, y);
+                jumping.pause();
+                buttonclick.play();
+                LCD.Clear();
+            }
+        }
+    }
+}
+//Method to process game results and update statistics - Written by Maanas Irukulapati  
+void processGameResult(int result, Statistics &stats){
+    if(result==0){
+        stats.processMurked();
+    }
+    else if(result==1){
+        stats.processViolentWin();
+    }
+    else if(result==2){
+        stats.processPeacefulWin();
+    }
+}
+//Method to display game results - Written by Maanas Irukulapati
+void DisplayGameResult(int result) {
+    //Clear screen, set font color
+    LCD.Clear(BLACK);
+    LCD.SetFontColor(WHITE);
+    LCD.SetFontScale(1.0);  // Reset to normal size
+    
+    if (result == 0) {
+        // Player died
+        died.play();
+        LCD.WriteAt("YOU DIED", 90, 90);
+        LCD.WriteAt("Better luck next time!", 50, 120);
+    } else if (result == 1) {
+        // AI died
+        yay.play();
+        LCD.WriteAt("YOU WIN!", 95, 90);
+        LCD.WriteAt("The AI met their fate!", 40, 120);
+    } else {
+        // Nobody died (someone ran out of cards)
+        dream.pause();
+        yay.play();
+        LCD.WriteAt("GAME OVER!", 80, 90);
+        LCD.WriteAt("Someone ran out of cards!", 30, 120);
+    }
+    
+    LCD.WriteAt("Touch to return to menu", 40, 180);
+    LCD.Update();
+}
+//Method to load all card images - Written by Ben Frazier
+void LoadCardImages() {
+    AceSpades.Open("AceSpades.png");
+    AceHearts.Open("AceHearts.png");
+    AceClubs.Open("AceClubs.png");
+    AceDiamonds.Open("AceDiamonds.png");
+    
+    KingSpades.Open("KingSpades.png");
+    KingHearts.Open("KingHearts.png");
+    KingClubs.Open("KingClubs.png");
+    KingDiamonds.Open("KingDiamonds.png");
+    
+    QueenSpades.Open("QueenSpades.png");
+    QueenHearts.Open("QueenHearts.png");
+    QueenClubs.Open("QueenClubs.png");
+    QueenDiamonds.Open("QueenDiamonds.png");
+    
+    JackSpades.Open("JackSpades.png");
+    JackHearts.Open("JackHearts.png");
+    JackClubs.Open("JackClubs.png");
+    JackDiamonds.Open("JackDiamonds.png");
+    
+    JokerRed.Open("JokerRed.png");
+    JokerBlack.Open("JokerBlack.png");
+    RedBack.Open("RedBack.png");
+    BlueBack.Open("BlueBack.png");
+    
+    aceBanner.Open("AceBanner.png");
+    kingBanner.Open("KingBanner.png");
+    queenBanner.Open("QueenBanner.png");
+    jackBanner.Open("JackBanner.png");
+    
+    tableImage.Open("Game_Screen.png");
+    unpressedButton.Open("Liar Unpressed.png");
+    pressedButton.Open("Liar Pressed.png");
+    
+    jigsaw.Open("jigsaw.png");
+}
+//Method to initialize the deck of cards - Written by Ben Frazier
+void InitializeDeck(Card deck[]) {
+    //Declare ranks and suits arrays for easier assignment
+    Rank ranks[] = { ACE, KING, QUEEN, JACK };
+    Suit suits[] = { SPADES, HEARTS, CLUBS, DIAMONDS };
+    int index = 0;
+    //Populate deck with cards
+    for (int r = 0; r < 4; r++) {
+        for (int s = 0; s < 4; s++) {
+            deck[index].rank = ranks[r];
+            deck[index].suit = suits[s];
+            index++;
+        }
+    }
+    //Add jokers
+    deck[index].rank = JOKER;
+    deck[index].suit = RED_JOKER;
+    index++;
+    
+    deck[index].rank = JOKER;
+    deck[index].suit = BLACK_JOKER;
+}
+//Method to shuffle the deck of cards - Written by Ben Frazier
+void ShuffleDeck(Card deck[]) {
+    for (int i = 0; i < 18; i++) {
+        int random_num = Random.RandInt() % 18;
+        Card temp = deck[i];
+        deck[i] = deck[random_num];
+        deck[random_num] = temp;
+    }
+}
+//Method to deal cards to players - Written by Ben Frazier
+void DealCards(Card deck[], Hand players[]) {
+    int deckIndex = 17;
+    for (int p = 0; p < 2; p++) {
+        for (int c = 0; c < 5; c++) {
+            players[p].cards[c] = deck[deckIndex--];
+            players[p].size++;
+        }
+    }
+}
+//Method to draw the player's hand - Written by Ben Frazier
+void DrawPlayerHand(const Hand &h) {
+    int x = 86, yStart = 155;
+    for (int i = 0; i < h.size; i++) {
+        Card c = h.cards[i];
+        switch (c.rank) {
+            case ACE:
+                if (c.suit == SPADES) AceSpades.Draw(x,yStart);
+                else if (c.suit == HEARTS) AceHearts.Draw(x,yStart);
+                else if (c.suit == CLUBS) AceClubs.Draw(x,yStart);
+                else AceDiamonds.Draw(x,yStart);
+                break;
+            case KING:
+                if (c.suit == SPADES) KingSpades.Draw(x,yStart);
+                else if (c.suit == HEARTS) KingHearts.Draw(x,yStart);
+                else if (c.suit == CLUBS) KingClubs.Draw(x,yStart);
+                else KingDiamonds.Draw(x,yStart);
+                break;
+            case QUEEN:
+                if (c.suit == SPADES) QueenSpades.Draw(x,yStart);
+                else if (c.suit == HEARTS) QueenHearts.Draw(x,yStart);
+                else if (c.suit == CLUBS) QueenClubs.Draw(x,yStart);
+                else QueenDiamonds.Draw(x,yStart);
+                break;
+            case JACK:
+                if (c.suit == SPADES) JackSpades.Draw(x,yStart);
+                else if (c.suit == HEARTS) JackHearts.Draw(x,yStart);
+                else if (c.suit == CLUBS) JackClubs.Draw(x,yStart);
+                else JackDiamonds.Draw(x,yStart);
+                break;
+            case JOKER:
+                if (c.suit == RED_JOKER) JokerRed.Draw(x,yStart);
+                else JokerBlack.Draw(x,yStart);
+                break;
+        }
+        x += 30;
+    }
+}
+//Method to draw AI's hand - Written by Maanas Irukulapati
+void DrawAIHand(const Hand &h) {
+    int x = 86, y = 10;
+    for (int i = 0; i < h.size; i++) {
+        RedBack.Draw(x, y);
+        x += 30;
+    }
+}
+//Method to redraw the table after actions - Written by Ben Frazier
+void RedrawTable(Hand hands[], Rank currentRank) {
+    tableImage.Draw(0,0);
+    DrawPlayerHand(hands[0]);
+    DrawAIHand(hands[1]);
+    DrawRankBanner(currentRank);
+    unpressedButton.Draw(280,160);
+    BlueBack.Draw(282,82);
+    LCD.Update();
+}
+//Method to animate the movement of the cards AI plays - CoWritten by Ben Frazier and Maanas Irukulapati
+void AnimateAIPlay(FEHImage &RedBack, FEHImage &BlueBack, int startX, int startY, int endX, int endY, Hand hands[], Rank currentRank) {
+    int x = startX, y = startY;
+    
+    // Vertical movement - skip some frames for speed
+    while (y < endY) {
+        tableImage.Draw(0,0);
+        DrawPlayerHand(hands[0]);
+        DrawAIHand(hands[1]);
+        DrawRankBanner(currentRank);
+        unpressedButton.Draw(280,160);
+        BlueBack.Draw(282,82);
+        RedBack.Draw(x,y);
+        LCD.Update();
+        y += 3;  // Increase step size from 3 to 5
+        Sleep(0.01);  // Reduce sleep from 0.01 to 0.005
+    }
+    
+    // Horizontal movement - skip some frames for speed
+    while (x < endX) {
+        tableImage.Draw(0,0);
+        DrawPlayerHand(hands[0]);
+        DrawAIHand(hands[1]);
+        DrawRankBanner(currentRank);
+        unpressedButton.Draw(280,160);
+        BlueBack.Draw(282,82);
+        RedBack.Draw(x,y);
+        LCD.Update();
+        x += 3;  // Increase step size from 3 to 5
+        Sleep(0.01);  // Reduce sleep from 0.01 to 0.005
+    }
+    
+    // Final position
+    RedrawTable(hands, currentRank);
+    BlueBack.Draw(282,82);
+    LCD.Update();
+}
+//Method to show cards last played by the AI for Liar verification - Written by Ben Frazier
+void ShowLastPlayAnimation(Card playedCards[], int lastPlayCount)
+{
+    // Start off-screen to the right
+    int startX = 330;
+    int finalX = 40;
+    int y = 110;
+
+    // Slide animation
+    for (int slideX = startX; slideX > finalX; slideX -= 8)
+    {
+        LCD.Clear(BLACK);
+        LCD.SetFontColor(WHITE);
+        LCD.WriteAt("Last Cards Played:", 20, 40);
+
+        for (int i = 0; i < lastPlayCount; i++)
+        {
+            int xPos = slideX + i * 40;
+
+            // Draw the correct card image
+            switch (playedCards[i].rank)
+            {
+                case ACE:
+                    if (playedCards[i].suit == SPADES) AceSpades.Draw(xPos, y);
+                    else if (playedCards[i].suit == HEARTS) AceHearts.Draw(xPos, y);
+                    else if (playedCards[i].suit == CLUBS) AceClubs.Draw(xPos, y);
+                    else AceDiamonds.Draw(xPos, y);
+                    break;
+
+                case KING:
+                    if (playedCards[i].suit == SPADES) KingSpades.Draw(xPos, y);
+                    else if (playedCards[i].suit == HEARTS) KingHearts.Draw(xPos, y);
+                    else if (playedCards[i].suit == CLUBS) KingClubs.Draw(xPos, y);
+                    else KingDiamonds.Draw(xPos, y);
+                    break;
+
+                case QUEEN:
+                    if (playedCards[i].suit == SPADES) QueenSpades.Draw(xPos, y);
+                    else if (playedCards[i].suit == HEARTS) QueenHearts.Draw(xPos, y);
+                    else if (playedCards[i].suit == CLUBS) QueenClubs.Draw(xPos, y);
+                    else QueenDiamonds.Draw(xPos, y);
+                    break;
+
+                case JACK:
+                    if (playedCards[i].suit == SPADES) JackSpades.Draw(xPos, y);
+                    else if (playedCards[i].suit == HEARTS) JackHearts.Draw(xPos, y);
+                    else if (playedCards[i].suit == CLUBS) JackClubs.Draw(xPos, y);
+                    else JackDiamonds.Draw(xPos, y);
+                    break;
+
+                case JOKER:
+                    if (playedCards[i].suit == RED_JOKER) JokerRed.Draw(xPos, y);
+                    else JokerBlack.Draw(xPos, y);
+                    break;
+            }
+        }
+
+        LCD.Update();
+        Sleep(0.01);
+    }
+
+    // Pause so the player can see the final result
+    Sleep(3.5);
+}
+
+
+//Method to draw the start screen - Written by Maanas Irukulapati
+void DrawStartScreen() {
+    FEHImage unicorn("Startscreenfr.png");
+    unicorn.Draw(0, 0);
+}
+//Method to process touch inputs - Code written by Maanas Irukulapati, adapted into function by Ben Frazier - Reference, Mohammed El Hamahmy for guidance
+void Touch(float &x, float &y) {
+    float trash_x, trash_y;
+    while (LCD.Touch(&trash_x,&trash_y)) {}
+    Sleep(0.05);
+    while (!LCD.Touch(&x,&y)) {}
+    while (LCD.Touch(&trash_x,&trash_y)) {}
+}
+//Method to determine if the player/AI lied - Written by Ben Frazier
+bool CallLiar(Card playedCards[], int numPlayed, Rank currentRank) {
+    for (int i = 0; i < numPlayed; i++) {
+        if (playedCards[i].rank != currentRank && playedCards[i].rank != JOKER) {
+            return true;
+        }
+    }
+    return false;
+}
+//Method to simulate a russian roulette round - Written by Ben Frazier
+bool MeetFate(Hand &hand) {
+    bool death = (Random.RandInt() % 6 == 0);
+    
+    FEHImage liarScreen("LiarScreen.png");
+    FEHImage gun1("gun1.png");
+    FEHImage gun2("gun2.png");
+    FEHImage gun_blank("gun_blank.png");
+    FEHImage gun_pow("gun_pow.png");
+    
+    liarScreen.Draw(0, 0);
+    LCD.Update();
+    uhoh.play();
+    Sleep(2.0);
+    
+    gun1.Draw(0, 0);
+    LCD.Update();
+    Sleep(2.0);
+    
+    gun2.Draw(0, 0);
+    LCD.Update();
+    revolverspin.play();
+    Sleep(3.0);
+    
+    if (death) {
+        dream.pause();
+        gun_pow.Draw(0, 0);
+        LCD.Update();
+        gunshot.play();
+        Sleep(2.0);
+    } else {
+        gun_blank.Draw(0, 0);
+        LCD.Update();
+        gunclick.play();
+        Sleep(2.0);
+    }
+    
+    return death;
+}
+//Method to get player's card selections - Written by Ben Frazier
+int GetPlayerCardSelections(const Hand &hand, int amount_wanted, int selected[]) {
+    float x, y;
+    int selectedCount = 0;
+    
+    for (int i = 0; i < amount_wanted; i++) {
+        selected[i] = -1;
+    }
+    
+    while (selectedCount < amount_wanted) {
+        while (!LCD.Touch(&x, &y)) {}
+        Sleep(0.05);
+        
+        int card_y_pos = 155;
+        int card_height = 45;
+        int card_width = 30;
+        
+        if (y >= card_y_pos && y <= card_y_pos + card_height) {
+            for (int i = 0; i < hand.size; i++) {
+                int card_x_pos = 86 + i * 30;
+                
+                if (x >= card_x_pos && x <= card_x_pos + card_width) {
+                    bool already_selected = false;
+                    for (int s = 0; s < selectedCount; s++) {
+                        if (selected[s] == i) {
+                            already_selected = true;
+                            break;
+                        }
+                    }
+                    
+                    if (!already_selected) {
+                        selected[selectedCount++] = i;
+                        break;
+                    }
+                }
+            }
+        }
+        
+        while (LCD.Touch(&x, &y)) {}
+        buttonclick.setVolume(0.7);
+        buttonclick.play();
+        Sleep(0.05);
+    }
+    
+    return selectedCount;
+}
+//Method to draw the table banner - Written by Maanas Irukulapati
+void DrawRankBanner(Rank r) {
+    switch (r) {
+        case ACE: aceBanner.Draw(10, 10); break;
+        case KING: kingBanner.Draw(10, 10); break;
+        case QUEEN: queenBanner.Draw(10, 10); break;
+        case JACK: jackBanner.Draw(10, 10); break;
+        default: break;
+    }
+}
+//Method to show the result of a liar call to the user - Written by Maanas Irukulapati
+// targetIsPlayer   - true if the person who will "face the gun" is the player (false => AI)
+// targetWasLying   - true if the target actually lied (so they deserve the fate)
+void ShowLiarResult(bool targetIsPlayer, bool targetWasLying, Card lastPlay[], int lastPlayCount)
+{
+    LCD.Clear(BLACK);
+    LCD.SetFontColor(WHITE);
+    LCD.SetFontScale(1);
+
+    if (targetIsPlayer) {
+        if (targetWasLying) {
+            LCD.WriteAt("YOU LIED!", 80, 80);
+            LCD.WriteAt("Time to face", 70, 110);
+            LCD.WriteAt("the gun...", 80, 135);
+        } else {
+            LCD.WriteAt("You wrongly called!", 70, 80);
+            LCD.WriteAt("Time to face", 65, 110);
+            LCD.WriteAt("the gun...", 80, 135);
+        }
+    } else { // target is AI
+        if (targetWasLying) {
+            LCD.WriteAt("THEY LIED!", 70, 80);
+            LCD.WriteAt("The AI faces", 65, 110);
+            LCD.WriteAt("the gun...", 80, 135);
+        } else {
+            LCD.WriteAt("The AI called wrong!", 80, 80);
+            LCD.WriteAt("They now face", 70, 110);
+            LCD.WriteAt("the gun...", 80, 135);
+        }
+    }
+
+    LCD.Update();
+    Sleep(2.5);
+}
+
+//Method to conduct a full round of the game - Written by Maanas Irukulapati
+int ConductRound(Hand hands[]) {
+    //Declare ranks, pile, last play array, and game state variables
+    Rank ranks[] = {ACE, KING, QUEEN, JACK};
+    Card lastPlay[3];
+    int lastPlayCount = 0;
+
+    // Randomize starting rank ONCE at the beginning
+    int rankIndex = Random.RandInt() % 4;
+    Rank currentRank = ranks[rankIndex];
+    //Array to hold discarded cards, booleans for game state, turnNumber for alternation between computer and user
+    Card pile[10];
+    int pileSize = 0;
+    int turnNumber = 0;
+    bool gameOver = false;
+    //urdumdum tracks if player or AI died
+    bool urdumdum = false;
+
+    // Draw initial screen with the starting rank
+    RedrawTable(hands, currentRank);
+    LCD.Update();
+
+    // Round loop, checks if game is over and both pkayers have cards
+    while (!gameOver && hands[0].size > 0 && hands[1].size > 0) {
+        //Boolean to check if even or odd turn, ai and player turns respectively
+        bool isAITurn = (turnNumber % 2 == 0);
+        //Simulate jigsaw animation randomly on each turn
+        if(Random.RandInt() % 2==0){
+            int jx = 320;
+            int jy = 120;
+            jigsaw.Draw(jx, jy);
+            while(jx>=280){
+                Sleep(0.005);
+                jx-=5;
+                LCD.Clear(BLACK);
+                RedrawTable(hands, currentRank);
+                jigsaw.Draw(jx, jy);
+            }
+            Sleep(4.0);
+            while(jx<=320){
+                Sleep(0.005);
+                jx+=5;
+                LCD.Clear(BLACK);
+                RedrawTable(hands, currentRank);
+                jigsaw.Draw(jx, jy);
+            }
+        }
+        
+        //AI turn
+        if (isAITurn) {
+            Sleep(1.0);
+            //Boolean for ai liar call
+            bool aiCallsLiar = false;
+            //How many cards the ai will play
+            int aiPlayCount = 0;
+            //pilesize ensures ai cant call with no user cards played
+            if (pileSize > 0) {
+                //Odds of AI calling liar increase with pile size
+                if (pileSize >= 3) {
+                    aiCallsLiar = true;
+                } else if (Random.RandInt() % 4 == 0) {
+                    aiCallsLiar = true;
+                } else {
+                    aiPlayCount = (Random.RandInt() % 3) + 1;
+                }
+            } else {
+                //If liar not called, randomly assign how many cards the ai will play
+                aiPlayCount = (Random.RandInt() % 3) + 1;
+            }
+            //If ai calls liar, and pile is present, process liar call
+            if (aiCallsLiar && pileSize > 0) {
+                RedrawTable(hands,currentRank);
+                //Draw the liar speech bubble and angry fist
+                liarspeech.Open("LiarSpeechBubble.png");
+                liarspeech.Draw(60, 0);
+                liartable.play();
+                fist.Open("Fist.png");
+                fist.Draw(36, 0);
+                LCD.Update();
+                Sleep(2.0);
+
+                // Use the last play (not the whole pile) to determine lying
+                bool playerWasLying = CallLiar(lastPlay, lastPlayCount, currentRank);
+
+                if (playerWasLying) {
+                    // Player lied, player faces the gun
+                    ShowLiarResult(true, true, lastPlay, lastPlayCount);
+                    gameOver = MeetFate(hands[0]);
+                    urdumdum = true;
+                } else {
+                    // AI called incorrectly AI, faces the gun
+                    ShowLiarResult(false, false, lastPlay, lastPlayCount);
+                    gameOver = MeetFate(hands[1]);
+                    urdumdum = false;
+                }
+                //If somebody got shot ,then return 0 if player died, 1 is ai died, Syntax from stackoverflow
+                if (gameOver) {
+                    return urdumdum ? 0 : 1;
+                }
+
+                // Reset pile and lastPlay after liar call
+                pileSize = 0;
+                lastPlayCount = 0;
+                //Return 2 for peaceful win (Someone runs out of cards)
+                if (hands[0].size == 0 || hands[1].size == 0) {
+                    return 2;
+                }
+                //Redraw the table again
+                RedrawTable(hands,currentRank);
+                //Break out of loop, but go to next iteration - syntax from cplusplus.com
+                continue;
+            }
+
+            // AI plays cards only if it didn't call liar
+            lastPlayCount = 0; // reset last play capture
+            for (int i = 0; i < aiPlayCount && hands[1].size > 0; i++) {
+                // take top card from AI hand (end)
+                Card c = hands[1].cards[hands[1].size - 1];
+                // record it as the last play (in order played)
+                if (lastPlayCount < 3) lastPlay[lastPlayCount++] = c;
+
+                // add to pile then remove from AI hand
+                pile[pileSize++] = c;
+                hands[1].size--;
+                //update coordinates of ai hand
+                int aiX = 86 + hands[1].size * 30;
+                int aiY = 10;
+                //Animate the ai play
+                AnimateAIPlay(RedBack, BlueBack, aiX, aiY, 275, 80, hands, currentRank);
+            }
+
+        } else {
+            // Player turn
+            RedrawTable(hands,currentRank);
+            //Display user options
+            onecard.Open("Play 1 Card.png");
+            onecard.Draw(20, 65);
+            if (hands[0].size > 1)
+            {
+                twocards.Open("Play 2 Cards.png");
+                twocards.Draw(20, 105);
+            }
+            if (hands[0].size > 2)
+            {
+                threecards.Open("Play 3 Cards.png");
+                threecards.Draw(20, 145);
+                LCD.Update();
+            }
+            //Coordinate variables, and playcount
+            float x, y;
+            int playerPlayCount = 0;
+            //Player liar call boolean, will update if user clicks liar
+            bool playerCallsLiar = false;
+
+            while (true) {
+                while (!LCD.Touch(&x, &y)) {}
+                Sleep(0.05);
+                //Player calls liar
+                if (x >= 280 && x <= 303 && y >= 160 && y <= 177 && pileSize > 0) {
+                    //Finish drawing table
+                    LCD.Clear();
+                    tableImage.Draw(0, 0);
+                    DrawPlayerHand(hands[0]);
+                    DrawAIHand(hands[1]);
+                    DrawRankBanner(currentRank);
+                    BlueBack.Draw(282, 82);
+                    pressedButton.Draw(280, 162);
+                    LCD.Update();
+                    Sleep(0.3);
+                    //Draw liar button
+                    unpressedButton.Draw(280, 160);
+                    LCD.Update();
+                    buttonclick.setVolume(1);
+                    buttonclick.play();
+                    Sleep(0.3);
+
+                    playerCallsLiar = true;
+                    break;
+                } else if (x >= 20 && x <= 44 && y >= 65 && y <= 101) {
+                    //Play 1 card
+                    playerPlayCount = 1;
+                    break;
+                } else if (x >= 20 && x <= 44 && y >= 105 && y <= 141) {
+                    //Play 2 cards
+                    playerPlayCount = 2;
+                    break;
+                } else if (x >= 20 && x <= 44 && y >= 145 && y <= 181) {
+                    //Play 3 cards
+                    playerPlayCount = 3;
+                    break;
+                }
+            }
+            //User calls liar
+            if (playerCallsLiar) {
+                // Use lastPlay (AI's last play) to determine lying
+                bool aiWasLying = CallLiar(lastPlay, lastPlayCount, currentRank);
+                //Show last cards ai played
+                ShowLastPlayAnimation(lastPlay, lastPlayCount);
+
+                if (aiWasLying) {
+                    // AI lied, AI faces gun
+                    ShowLiarResult(false, true, lastPlay, lastPlayCount);
+                    gameOver = MeetFate(hands[1]);
+                    urdumdum = false;
+                } else {
+                    // Player called wrong, layer faces gun
+                    ShowLiarResult(true, false, lastPlay, lastPlayCount);
+                    gameOver = MeetFate(hands[0]);
+                    urdumdum = true;
+                }
+                //Process if somebody died, return 0 if player died, 1 if ai died
+                if (gameOver) {
+                    return urdumdum ? 0 : 1;
+                }
+
+                // Reset pile and lastPlay after liar call
+                pileSize = 0;
+                lastPlayCount = 0;
+                //Return 2 for peaceful win (Someone runs out of cards)
+                if (hands[0].size == 0 || hands[1].size == 0) {
+                    return 2;
+                }
+                //Redraw the table again
+                RedrawTable(hands,currentRank);
+                //Break out of loop, but go to next iteration - syntax from cplusplus.com
+                continue;
+            } else if (playerPlayCount > 0) {
+                //Array for cards player selects
+                int selected[3] = {-1, -1, -1};
+                GetPlayerCardSelections(hands[0], playerPlayCount, selected);
+
+                // Sort selected indices in descending order to avoid index shifting issues, update hand
+                for (int i = 0; i < playerPlayCount - 1; i++) {
+                    for (int j = i + 1; j < playerPlayCount; j++) {
+                        if (selected[i] < selected[j]) {
+                            int temp = selected[i];
+                            selected[i] = selected[j];
+                            selected[j] = temp;
+                        }
+                    }
+                }
+
+                // Capture the cards the player is about to play in order (store them
+                // in lastPlay in the order they are removed/played)
+                lastPlayCount = 0;
+                for (int i = 0; i < playerPlayCount; i++) {
+                    int index = selected[i];
+                    if (index < 0 || index >= hands[0].size) continue;
+
+                    Card c = hands[0].cards[index];
+                    if (lastPlayCount < 3) lastPlay[lastPlayCount++] = c;
+
+                    // Add card to pile BEFORE removing it from hand
+                    pile[pileSize++] = c;
+
+                    // Shift remaining cards left
+                    for (int j = index; j < hands[0].size - 1; j++) {
+                        hands[0].cards[j] = hands[0].cards[j + 1];
+                    }
+                    hands[0].size--;
+                }
+                RedrawTable(hands,currentRank);
+            }
+        }
+        //Update the turn number, the continues ensure the caller doesn't get skipped if nobody dies
+        turnNumber++;
+    }
+    //Return peaceful win if loop exits normally somehow
+    return 2;
+}
